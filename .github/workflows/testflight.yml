@@ -46,6 +46,13 @@ jobs:
           # HTTPS-only app: standard encryption exemption, so TestFlight doesn't hold every
           # build at "Missing Compliance".
           /usr/libexec/PlistBuddy -c "Add :ITSAppUsesNonExemptEncryption bool false" OpenVision/Resources/Info.plist
+          # Info.plist declares UIBackgroundModes=processing; App Store Connect rejects the upload
+          # (error 90771) unless BGTaskSchedulerPermittedIdentifiers lists at least one id. The app
+          # schedules no BGTasks, so a bundle-scoped placeholder satisfies validation harmlessly.
+          if ! /usr/libexec/PlistBuddy -c "Print :BGTaskSchedulerPermittedIdentifiers" OpenVision/Resources/Info.plist >/dev/null 2>&1; then
+            /usr/libexec/PlistBuddy -c "Add :BGTaskSchedulerPermittedIdentifiers array" \
+              -c "Add :BGTaskSchedulerPermittedIdentifiers:0 string ${BUNDLE_ID}.processing" OpenVision/Resources/Info.plist
+          fi
           mkdir -p "$RUNNER_TEMP/keys"
           printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8"
           chmod 600 "$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8"
@@ -119,12 +126,11 @@ jobs:
 
       - name: Upload logs on failure
         if: failure()
+        continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
           name: testflight-logs
-          path: |
-            DerivedData/Logs/Build/*.xcactivitylog
-            /var/folders/**/IDEDistribution*.log
+          path: DerivedData/Logs/Build/*.xcactivitylog
           if-no-files-found: ignore
 
       - name: Remove API key
